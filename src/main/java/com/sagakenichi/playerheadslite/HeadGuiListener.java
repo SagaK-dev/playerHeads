@@ -6,6 +6,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
 
 public final class HeadGuiListener implements Listener {
     private final PlayerHeadsLitePlugin plugin;
@@ -22,17 +23,17 @@ public final class HeadGuiListener implements Listener {
 
     @EventHandler
     public void onInventoryClick(InventoryClickEvent event) {
-        if (!(event.getInventory().getHolder() instanceof HeadSelectionHolder holder)) return;
+        if (!(event.getView().getTopInventory().getHolder() instanceof HeadSelectionHolder holder)) return;
         event.setCancelled(true);
-        if (!(event.getWhoClicked() instanceof Player player)) return;
+        if (!(event.getWhoClicked() instanceof Player player) || !player.hasPermission(PHeadCommand.PERMISSION)) return;
 
         int rawSlot = event.getRawSlot();
         if (rawSlot == HeadGui.PREVIOUS_SLOT) {
-            gui.open(player, holder.page() - 1);
+            afterClick(player, holder, () -> gui.open(player, holder.page() - 1));
             return;
         }
         if (rawSlot == HeadGui.NEXT_SLOT) {
-            gui.open(player, holder.page() + 1);
+            afterClick(player, holder, () -> gui.open(player, holder.page() + 1));
             return;
         }
         if (rawSlot < 0 || rawSlot >= HeadGui.CONTENT_SIZE) return;
@@ -41,11 +42,32 @@ public final class HeadGuiListener implements Listener {
         if (index < 0 || index >= holder.players().size()) return;
 
         OfflinePlayer target = holder.players().get(index);
+        afterClick(player, holder, () -> select(player, target));
+    }
+
+    @EventHandler
+    public void onInventoryDrag(InventoryDragEvent event) {
+        if (event.getView().getTopInventory().getHolder() instanceof HeadSelectionHolder
+                && event.getRawSlots().stream().anyMatch(slot -> slot < event.getView().getTopInventory().getSize())) {
+            event.setCancelled(true);
+        }
+    }
+
+    private void afterClick(Player player, HeadSelectionHolder holder, Runnable action) {
+        plugin.getServer().getScheduler().runTask(plugin, () -> {
+            if (player.isOnline() && player.hasPermission(PHeadCommand.PERMISSION)
+                    && player.getOpenInventory().getTopInventory().getHolder() == holder) {
+                action.run();
+            }
+        });
+    }
+
+    private void select(Player player, OfflinePlayer target) {
         player.closeInventory();
         player.sendMessage(ChatColor.GRAY + plugin.getConfig().getString("messages.loading", "Loading the player head..."));
         directory.resolveProfile(target).whenComplete((resolved, error) ->
             plugin.getServer().getScheduler().runTask(plugin, () -> {
-                if (!player.isOnline()) return;
+                if (!player.isOnline() || !player.hasPermission(PHeadCommand.PERMISSION)) return;
                 if (error != null || resolved == null) {
                     if (error != null) plugin.getLogger().warning("Failed to resolve GUI head: " + error.getMessage());
                     player.sendMessage(ChatColor.RED + plugin.getConfig().getString("messages.not-found", "No usable skin profile was found for that player."));
