@@ -10,7 +10,7 @@ import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Player;
 
 public final class PHeadCommand implements CommandExecutor, TabCompleter {
-    private static final String PERMISSION = "playerheads.use";
+    static final String PERMISSION = "playerheads.use";
     private final PlayerHeadsLitePlugin plugin;
     private final HeadFactory headFactory;
     private final PlayerDirectory directory;
@@ -46,7 +46,7 @@ public final class PHeadCommand implements CommandExecutor, TabCompleter {
         player.sendMessage(ChatColor.GRAY + plugin.getConfig().getString("messages.loading", "Loading the player head..."));
         directory.resolveProfile(requestedName).whenComplete((resolved, error) ->
             plugin.getServer().getScheduler().runTask(plugin, () -> {
-                if (!player.isOnline()) return;
+                if (!player.isOnline() || !player.hasPermission(PERMISSION)) return;
                 if (error != null) {
                     plugin.getLogger().warning("Failed to resolve head for '" + requestedName + "': " + error.getMessage());
                     player.sendMessage(ChatColor.RED + plugin.getConfig().getString("messages.not-found", "No usable skin profile was found for that player."));
